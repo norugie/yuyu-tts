@@ -3,6 +3,7 @@
 import type { Logger } from '../log.ts';
 import type { SettingsStore } from '../store/settings.ts';
 import type { DictEntries, DictionaryCache } from '../text/dictionary.ts';
+import type { KokoroClient } from '../tts/kokoro.ts';
 import type { Presets } from '../tts/presets.ts';
 import type { SpeechMaker } from '../tts/speech.ts';
 import type { Sessions } from '../voice/connection.ts';
@@ -16,4 +17,6 @@ export type BotContext = {
   dictionaries: DictionaryCache;
   sessions: Sessions;
   makeSpeech: SpeechMaker;
+  // For /status.
+  kokoro: Pick<KokoroClient, 'health'>;
 };

@@ -18,6 +18,57 @@ export type NormalizeOptions = {
 
 const NO_NAMES: Names = { user: () => undefined, role: () => undefined, channel: () => undefined };
 
+// A link: with http(s)://, starting "www.", or a domain with a path ("example.com/map").
+// Without http or www, only common endings count, so "node.js/deno" and "ok.so" stay as typed.
+const TLDS = 'com|net|org|edu|gov|io|gg|be|tv|co|me|ly|app|dev|xyz|info|wiki|us|uk|ca|au|nz|de|fr|nl|jp|ph';
+const LINK = String.raw`(?:https?:\/\/|(?<![\p{L}\p{N}_@./-])(?:www\.|(?:[a-z0-9-]+\.)+(?:${TLDS})\/))[^\s<>]*`;
+
+const BARE_LINK = new RegExp(String.raw`<(${LINK})>|(${LINK})`, 'giu');
+// [label](link). The link may hold one pair of brackets, as Wikipedia addresses do.
+const MASKED_LINK = new RegExp(String.raw`\[([^\[\]\n]+)\]\(\s*<?(?=${LINK})((?:[^\s()<>]|\([^\s()<>]*\))+)>?\s*\)`, 'giu');
+const ONLY_LINK = new RegExp(String.raw`^\s*<?${LINK}>?\s*$`, 'iu');
+
+// What a link is called instead of being spelled out.
+function linkName(url: string): string {
+  let host = '';
+  try {
+    host = new URL(/^https?:/i.test(url) ? url : `https://${url}`).hostname.replace(/^www\./, '');
+  } catch {
+    // Not a readable address; it is still "link".
+  }
+  if (/(^|\.)(youtube\.com|youtu\.be)$/.test(host)) return 'link to youtube';
+  if (/(^|\.)(tenor\.com|giphy\.com)$/.test(host)) return 'a GIF';
+  return 'link';
+}
+
+// "[cool map](url)" → "cool map, link". A label that is itself a link is not read.
+function replaceMaskedLinks(text: string): string {
+  return text.replace(MASKED_LINK, (_, label: string, url: string) =>
+    ONLY_LINK.test(label) ? linkName(url) : `${label}, ${linkName(url)}`,
+  );
+}
+
+function replaceLinks(text: string): string {
+  return text.replace(BARE_LINK, (_, bracketed: string | undefined, bare: string) => {
+    if (bracketed !== undefined) return linkName(bracketed);
+    const [url, after] = splitTrailing(bare);
+    return linkName(url) + after;
+  });
+}
+
+// Punctuation and markdown right after a link belong to the sentence: "is it https://x.com?"
+// keeps its "?". A ")" that closes a "(" inside the address stays with the link.
+function splitTrailing(link: string): [string, string] {
+  let end = link.length;
+  for (;;) {
+    const url = link.slice(0, end);
+    if (url.endsWith('__')) end -= 2;
+    else if (/[.,!?;:'"*~`|\]]$/.test(url)) end -= 1;
+    else if (url.endsWith(')') && url.split(')').length > url.split('(').length) end -= 1;
+    else return [url, link.slice(end)];
+  }
+}
+
 export function normalize(input: string, opts: NormalizeOptions = { names: NO_NAMES }): string {
   const { names, maxChars = 300, dictionary } = opts;
   let text = input;
@@ -25,6 +76,7 @@ export function normalize(input: string, opts: NormalizeOptions = { names: NO_NA
   // Code blocks first, so nothing inside them gets read.
   text = text.replace(/```[\s\S]*?```/g, ' code block ');
   text = text.replace(/\|\|[\s\S]+?\|\|/g, ' spoiler ');
+  text = replaceMaskedLinks(text);
   text = text.replace(/<@!?(\d+)>/g, (_, id: string) => names.user(id) ?? 'someone');
   text = text.replace(/<@&(\d+)>/g, (_, id: string) => names.role(id) ?? 'a role');
   text = text.replace(/<#(\d+)>/g, (_, id: string) => names.channel(id) ?? 'a channel');
@@ -37,17 +89,7 @@ export function normalize(input: string, opts: NormalizeOptions = { names: NO_NA
   text = text.replace(/<a?:(\w+):\d+>/g, (_, name: string) => ` ${name.replace(/_/g, ' ')} `);
   // Discord timestamps <t:1700000000:R> → "a time".
   text = text.replace(/<t:\d+(:\w)?>/g, 'a time');
-  text = text.replace(/https?:\/\/\S+/gi, (url) => {
-    const host = (() => {
-      try {
-        return new URL(url).hostname.replace(/^www\./, '');
-      } catch {
-        return '';
-      }
-    })();
-    if (/(^|\.)(youtube\.com|youtu\.be)$/.test(host)) return 'link to youtube';
-    return 'link';
-  });
+  text = replaceLinks(text);
   // Markdown that would otherwise be read as symbols: **bold**, __underline__, ~~strike~~, `code`, > quotes.
   text = text.replace(/(\*\*|__|~~|`)/g, '').replace(/^\s*>+\s?/gm, '');
   // "~50" means about 50; any other "~" is dropped, because Kokoro reads it as

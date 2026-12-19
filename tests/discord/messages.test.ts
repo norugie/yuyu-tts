@@ -34,6 +34,8 @@ function setup(opts: { optedIn: boolean; channelId?: string }) {
   const message = {
     id: '1',
     content: 'omw',
+    attachments: new Map(),
+    stickers: new Map(),
     author: { id: '200000000000000001', bot: false, displayName: 'Mika' },
     member: { displayName: 'Mika' },
     guildId: GUILD,
@@ -73,4 +75,21 @@ test('a message is not queued while the voice session is still connecting', () =
   handleMessage(t.message, t.ctx);
   assert.deepEqual(t.queued, []);
   assert.deepEqual(t.dictReads, []);
+});
+
+test('a message with only a file is announced with the name, never the file name', () => {
+  const t = setup({ optedIn: true });
+  Object.assign(t.message, { content: '', attachments: new Map([['a', { contentType: 'image/png', spoiler: false, name: 'secret-plans.png' }]]) });
+  handleMessage(t.message, t.ctx);
+  assert.deepEqual(t.queued.map((q) => q.text), ['Mika says. An image']);
+});
+
+test('text comes first, then spoiler files and stickers (cleaned like text)', () => {
+  const t = setup({ optedIn: true });
+  Object.assign(t.message, {
+    attachments: new Map([['a', { contentType: 'image/png', spoiler: false, name: 'SPOILER_boss.png' }]]),
+    stickers: new Map([['s', { name: 'omw' }]]),
+  });
+  handleMessage(t.message, t.ctx);
+  assert.deepEqual(t.queued.map((q) => q.text), ['Mika says. On my way. Spoiler and sticker on my way']);
 });

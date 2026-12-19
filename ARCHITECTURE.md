@@ -62,34 +62,35 @@ The filter runs before normalization, so messages that won't be read never touch
 
 ### Normalization: ours vs Kokoro's
 
-Kokoro-FastAPI has its own normalizer (numbers, dashes, phone numbers, all caps), which we leave on. Our code only does what Kokoro can't know about: Discord mentions, custom emoji, URLs → "link", spoilers, code blocks, repeated letters and punctuation, shouted messages, 0/3 as o/e inside words, the length cap, and the dictionary (`config/dictionary.json` plus each server's `/dict` changes). Every rule has a row in `tests/text/normalize.test.ts`.
+Kokoro-FastAPI has its own normalizer (numbers, dashes, phone numbers, all caps), which we leave on. Files and stickers are announced by type after the text (`text/attachments.ts`), never by file name. Our code only does what Kokoro can't know about: Discord mentions, custom emoji, links → a short name ("link", "link to youtube", "a GIF"; `[label](url)` → label, then the name), spoilers, code blocks, repeated letters and punctuation, shouted messages, 0/3 as o/e inside words, the length cap, and the dictionary (`config/dictionary.json` plus each server's `/dict` changes). Every rule has a row in `tests/text/normalize.test.ts`.
 
 ## 3. Folder structure
 
 ```
 yuyu-tts/
 ├── CLAUDE.md  ARCHITECTURE.md  README.md
+├── PRD.md  TASKS.md  PROGRESS.md  # acceptance criteria, current tasks, log
 ├── compose.yaml
 ├── .env.example                  # names only, no values
 ├── docker/
 │   └── bot.Dockerfile
 ├── config/
 │   ├── presets.json              # preset name → voice/blend, pitch, speed
-│   ├── dictionary.json           # starter words; the DB table holds each server's /dict changes
-│   └── phrases.txt               # phrase list for the render script and voice-quality eval
+│   └── dictionary.json           # starter words; the DB table holds each server's /dict changes
 ├── src/
 │   ├── index.ts                  # wiring only: config, client, events
 │   ├── config.ts                 # read + validate env, fail fast
 │   ├── log.ts                    # one-line JSON logs (with timing fields)
 │   ├── health.ts                 # crash safety net + heartbeat file for the Docker healthcheck
 │   ├── discord/
-│   │   ├── commands/             # slash commands, grouped by topic (join, tts, queue, voice, dict)
+│   │   ├── commands/             # slash commands, grouped by topic (join, tts, queue, voice, dict, status)
 │   │   ├── interactions.ts       # routes commands, menus and buttons
 │   │   ├── messages.ts           # messageCreate → filter → normalize → queue
 │   │   ├── registerCommands.ts   # script: register slash commands (one test server or global)
 │   │   └── onMessage.ts          # step [1] filter + name prefix
 │   ├── text/
 │   │   ├── normalize.ts          # step [2], pure functions
+│   │   ├── attachments.ts        # step [2], what to say for files and stickers
 │   │   ├── letters.ts            # 0 as o, 3 as e inside words
 │   │   └── dictionary.ts         # whole-word replacement; defaults + per-server /dict changes
 │   ├── tts/
@@ -104,9 +105,6 @@ yuyu-tts/
 │       ├── db.ts                 # open SQLite, run migrations
 │       └── settings.ts           # user + server settings
 ├── tests/                        # node:test, mirrors src/ (*.test.ts unit, *.int.ts integration)
-├── spikes/                       # render script used to audition voices (npm run render)
-├── evals/
-│   └── voice-quality/            # listening eval: README, ratings + summarize scripts, clips
 └── data/                         # SQLite file (Docker volume, gitignored)
 ```
 
@@ -116,7 +114,7 @@ Rule: `text/` and the filter-string builders in `tts/audio.ts` stay **pure** (no
 
 `compose.yaml` runs two services:
 
-- **kokoro**: the pinned GPU image, healthcheck on `GET /health`, port 8880 bound to `127.0.0.1` only (for the render script and Kokoro's web UI).
+- **kokoro**: the pinned GPU image, healthcheck on `GET /health`, port 8880 bound to `127.0.0.1` only (for Kokoro's web UI).
 - **bot**: built from `docker/bot.Dockerfile` (`node:24-bookworm-slim` + ffmpeg, `npm ci --omit=dev --ignore-scripts`). Talks to Kokoro over the Compose network (`http://kokoro:8880`) and only makes outgoing connections to Discord. Hardened: `no-new-privileges`, `cap_drop: ALL`, read-only filesystem except `data/` and `/tmp`. Healthy while the heartbeat file in `/tmp` is fresh, which it only is while logged in to Discord.
 
 Both use log rotation (3 files of 10 MB). Start: `docker compose up -d --build`. Stop: `docker compose down`.
@@ -156,6 +154,7 @@ Voice, speed and pitch are per user and shared across servers. `/tts on|off` is 
 | `/prefix mode:` | When to say who's talking: `always`, `on-change` (default) or `never`. |
 | `/channel set` · `/channel reset` | Read a dedicated text channel, or go back to the voice channel's chat. |
 | `/dict add` · `/dict remove` · `/dict list` | Words (or emoji) to say differently in this server. |
+| `/status` | Uptime, whether Kokoro answers, voice and read channels, messages waiting, server settings and your `/tts` setting. |
 
 Anyone in the server can change server settings (`/queue`, `/prefix`, `/channel`, `/dict`).
 

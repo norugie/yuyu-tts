@@ -53,6 +53,8 @@ Stop with `docker compose down`. Logs: `docker compose logs -f bot`. Settings ar
 
 Join a voice channel, run `/join`, then `/tts on`. From then on, the bot reads what you type in that voice channel's chat.
 
+Links are never spelled out ("link", "link to youtube", "a GIF"), and files and stickers are announced ("2 images", "sticker wave").
+
 | Command | What it does |
 |---|---|
 | `/join` · `/leave` | Join your voice channel, or leave and clear the queue. The bot also leaves after 2 minutes alone. |
@@ -66,6 +68,7 @@ Join a voice channel, run `/join`, then `/tts on`. From then on, the bot reads w
 | `/prefix mode:` | When to say who's talking: `always`, `on-change` or `never`. |
 | `/channel set` · `/channel reset` | Read a dedicated text channel instead of the voice channel's chat, or go back. |
 | `/dict add` · `/dict remove` · `/dict list` | Words or emoji to say differently in this server (e.g. "omw" → "on my way"). |
+| `/status` | Check the bot: uptime, Kokoro, channels, queue and your `/tts` setting. Only you see the reply. |
 
 Your voice, speed and pitch follow you across servers. `/tts on` and the server settings are per server, and anyone can change the server settings.
 

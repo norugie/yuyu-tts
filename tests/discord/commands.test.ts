@@ -1,17 +1,19 @@
 import { test } from 'node:test';
+import { MessageFlags } from 'discord.js';
 import assert from 'node:assert/strict';
 import { COMMANDS } from '../../src/discord/commands/index.ts';
 import { describeSettings, voiceMenu, previewLine, previewCooldownLeft, VOICE_PREVIEW_PREFIX } from '../../src/discord/commands/voice.ts';
 import { readPlace } from '../../src/discord/commands/types.ts';
 import { NOT_IN_VOICE, isAlone } from '../../src/voice/connection.ts';
+import { describeStatus, formatUptime, status } from '../../src/discord/commands/status.ts';
 import { loadPresets } from '../../src/tts/presets.ts';
-import { DEFAULT_USER } from '../../src/store/settings.ts';
+import { DEFAULT_GUILD, DEFAULT_USER } from '../../src/store/settings.ts';
 
 const presets = loadPresets('config/presets.json');
 
 test('every command is registered, with valid Discord names, server-only', () => {
   const names = COMMANDS.map((c) => c.data.name);
-  assert.deepEqual(names.sort(), ['channel', 'dict', 'join', 'leave', 'pitch', 'prefix', 'queue', 'settings', 'skip', 'speed', 'tts', 'voice']);
+  assert.deepEqual(names.sort(), ['channel', 'dict', 'join', 'leave', 'pitch', 'prefix', 'queue', 'settings', 'skip', 'speed', 'status', 'tts', 'voice']);
   for (const c of COMMANDS) {
     assert.match(c.data.name, /^[a-z-]{1,32}$/);
     assert.ok(c.data.description.length >= 1 && c.data.description.length <= 100, `${c.data.name} description length`);
@@ -89,4 +91,45 @@ test('one preview per person every 5 s', () => {
   assert.equal(previewCooldownLeft(10_000, 11_000), 4_000);
   assert.equal(previewCooldownLeft(10_000, 15_000), 0);
   assert.equal(previewCooldownLeft(10_000, 20_000), 0);
+});
+
+test('/status uptime is short and readable', () => {
+  assert.deepEqual([0, 59.9, 60, 3725, 90_061].map(formatUptime), ['0s', '59s', '1m', '1h 2m', '1d 1h 1m']);
+});
+
+test('/status shows the voice channel, queue and settings', () => {
+  const out = describeStatus({
+    uptimeSeconds: 3725,
+    kokoroUp: true,
+    voice: { channelId: '123', connected: true, waiting: 2 },
+    guild: { ...DEFAULT_GUILD, readChannelId: '456', queueMode: 'newest' },
+    optedIn: true,
+  });
+  assert.equal(
+    out,
+    'Up for: **1h 2m**\nKokoro (voice engine): **answering**\nVoice: **in <#123>**\nReading: <#456>\nMessages waiting: **2**\nQueue mode: **newest**\nName prefix: **on-change**\nReading my messages here: **on**',
+  );
+});
+
+test('/status says when it is still joining', () => {
+  const out = describeStatus({ uptimeSeconds: 1, kokoroUp: true, voice: { channelId: '123', connected: false, waiting: 0 }, guild: DEFAULT_GUILD, optedIn: false });
+  assert.match(out, /Voice: \*\*joining <#123>\*\*/);
+});
+
+test('/status replies privately when not in voice and Kokoro is down', async () => {
+  const calls: unknown[] = [];
+  const interaction = {
+    guildId: 'g',
+    user: { id: 'u' },
+    deferReply: async (o: unknown) => void calls.push(o),
+    editReply: async (o: unknown) => void calls.push(o),
+  };
+  const ctx = {
+    kokoro: { health: async () => false },
+    sessions: { get: () => undefined },
+    settings: { getGuild: () => DEFAULT_GUILD, getMember: () => ({ optedIn: false, spokenName: null }) },
+  };
+  await status.execute(interaction as unknown as Parameters<typeof status.execute>[0], ctx as unknown as Parameters<typeof status.execute>[1]);
+  assert.deepEqual(calls[0], { flags: MessageFlags.Ephemeral });
+  assert.match(String(calls[1]), /Kokoro \(voice engine\): \*\*not answering\*\*\nVoice: \*\*not in a channel \(use \/join\)\*\*/);
 });

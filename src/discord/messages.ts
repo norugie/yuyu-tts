@@ -1,4 +1,5 @@
 import type { Message } from 'discord.js';
+import { describeAttachments, withAttachments } from '../text/attachments.ts';
 import { normalize, type Names } from '../text/normalize.ts';
 import { resolveVoice } from '../tts/presets.ts';
 import { speechFor } from '../tts/speech.ts';
@@ -34,7 +35,12 @@ export function handleMessage(message: Message, ctx: BotContext): void {
     role: (id) => message.mentions.roles.get(id)?.name,
     channel: (id) => message.guild.channels.cache.get(id)?.name,
   };
-  const text = normalize(message.content, { names, maxChars: guild.maxChars, dictionary: ctx.dictionaries.get(message.guildId) });
+  const options = { names, maxChars: guild.maxChars, dictionary: ctx.dictionaries.get(message.guildId) };
+  // Sticker names get the same cleanup as typed text.
+  const stickers = [...message.stickers.values()].map((s) => normalize(s.name, options));
+  // Discord marks spoiler files with a flag; the file name prefix is checked too.
+  const files = [...message.attachments.values()].map((a) => ({ contentType: a.contentType, spoiler: a.spoiler || a.name.startsWith('SPOILER_') }));
+  const text = withAttachments(normalize(message.content, options), describeAttachments(files, stickers));
   const textDecision = decideText(text);
   if (!textDecision.speak) return skip(textDecision);
 

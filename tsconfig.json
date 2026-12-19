@@ -19,5 +19,5 @@
     "noUncheckedIndexedAccess": true,
     "skipLibCheck": true
   },
-  "include": ["src", "tests", "spikes", "evals"]
+  "include": ["src", "tests"]
 }

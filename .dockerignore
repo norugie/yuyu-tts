@@ -3,8 +3,6 @@
 .git
 node_modules
 data
-evals
 graphify-out
-spikes
 tests
 *.md
