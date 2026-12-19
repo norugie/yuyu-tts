@@ -10,11 +10,6 @@ data/
 # Downloaded voice models (licensed for local use, not for redistribution)
 models/
 
-# Generated voice files
-evals/**
-!evals/voice-quality/
-!evals/voice-quality/README.md
-
 # OS / editor
 .DS_Store
 Thumbs.db

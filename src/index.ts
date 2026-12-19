@@ -35,7 +35,7 @@ const kokoro = createKokoroClient(config.kokoroUrl);
 const makeSpeech = createSpeechMaker(kokoro, { ffmpegPath: config.ffmpegPath });
 const sessions = new Sessions({ makeSpeech, settings, log });
 const dictionaries = createDictionaryCache(dictionary, (guildId) => settings.getDictOverrides(guildId));
-const ctx: BotContext = { log, settings, presets, dictionary, dictionaries, sessions, makeSpeech };
+const ctx: BotContext = { log, settings, presets, dictionary, dictionaries, sessions, makeSpeech, kokoro };
 
 // Shows which voice libraries were found, including the DAVE library (@snazzah/davey).
 log.info('voice dependency report', { report: generateDependencyReport() });
